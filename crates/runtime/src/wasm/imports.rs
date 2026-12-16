@@ -42,6 +42,7 @@ use wasmtime::component::{
    Resource,
 };
 
+use super::files;
 use crate::{
    ButtonSpec,
    Picker,
@@ -408,6 +409,29 @@ impl storage::Host for Guest {
    fn keys(&mut self) -> Vec<String> {
       self
          .with_stored(|values| values.keys().cloned().collect())
+         .unwrap_or_default()
+   }
+
+   fn read_file(&mut self, path: String) -> Option<Vec<u8>> {
+      files::read(&files::folder(&self.plugin.storage)?, &path)
+   }
+
+   fn write_file(
+      &mut self,
+      path: String,
+      bytes: Vec<u8>,
+      append: bool,
+   ) -> Result<(), storage::StorageError> {
+      let folder = files::folder(&self.plugin.storage).ok_or(storage::StorageError::Disk)?;
+      files::write(&folder, &path, &bytes, append).map_err(|err| {
+         log::warn!("[{}] file: {err}", self.plugin.name);
+         storage::StorageError::Disk
+      })
+   }
+
+   fn list_files(&mut self, path: String) -> Vec<String> {
+      files::folder(&self.plugin.storage)
+         .map(|folder| files::list(&folder, &path))
          .unwrap_or_default()
    }
 }

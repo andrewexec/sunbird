@@ -69,6 +69,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "bulk-reactions"
+version = "1.0.0"
+dependencies = [
+ "sunbird-sdk",
+]
+
+[[package]]
 name = "call-timer"
 version = "0.3.0"
 dependencies = [
@@ -79,6 +86,22 @@ dependencies = [
 name = "canary"
 version = "0.1.0"
 dependencies = [
+ "sunbird-sdk",
+]
+
+[[package]]
+name = "channel-report"
+version = "1.0.0"
+dependencies = [
+ "sunbird-sdk",
+]
+
+[[package]]
+name = "chat-export"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
  "sunbird-sdk",
 ]
 
@@ -426,6 +449,13 @@ dependencies = [
 [[package]]
 name = "notification-volume"
 version = "0.1.0"
+dependencies = [
+ "sunbird-sdk",
+]
+
+[[package]]
+name = "package-purge"
+version = "1.0.0"
 dependencies = [
  "sunbird-sdk",
 ]

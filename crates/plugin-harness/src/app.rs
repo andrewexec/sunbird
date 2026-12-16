@@ -1104,7 +1104,9 @@ impl App {
 
    pub fn pick_menu(&self, target: MenuTarget, child: u32, id: u64) {
       let (row, _) = RECORDER
-         .action(target)
+         .actions(target)
+         .into_iter()
+         .next()
          .unwrap_or_else(|| panic!("no {target:?} menu row as {}", self.host));
       phoenix_runtime::wasm_menu_press(row, Some(child), target, id);
       self.settle();

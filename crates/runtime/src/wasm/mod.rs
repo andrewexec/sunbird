@@ -20,6 +20,7 @@ pub mod commands;
 pub mod decorations;
 pub mod endpoint;
 pub mod entities;
+mod files;
 pub mod imports;
 pub mod json;
 pub mod pages;
