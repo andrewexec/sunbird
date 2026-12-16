@@ -450,6 +450,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "purge-messages"
+version = "1.0.0"
+dependencies = [
+ "sunbird-sdk",
+]
+
+[[package]]
 name = "questify"
 version = "0.1.0"
 dependencies = [

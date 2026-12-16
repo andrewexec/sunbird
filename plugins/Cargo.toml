@@ -45,6 +45,7 @@ members  = [
   "no-profile-themes",
   "no-reply-mention",
   "notification-volume",
+  "purge-messages",
   "questify",
   "quick-delete",
   "quick-mention",

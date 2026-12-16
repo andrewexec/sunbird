@@ -48,6 +48,7 @@ mod no_profile_themes;
 mod no_reply_mention;
 mod no_telemetry;
 mod notification_volume;
+mod purge_messages;
 mod questify;
 mod quick_delete;
 mod quick_mention;

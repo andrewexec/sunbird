@@ -93,8 +93,7 @@ struct State {
    host:     Host,
    /// Menu rows by the menu they sit in, with their labels.
    actions:  Vec<(MenuTarget, String, u64)>,
-   /// The status each scripted Discord request gets.
-   replies:  Vec<(Api, u16)>,
+   replies:  Vec<(Api, u16, Option<Vec<u8>>)>,
    requests: Vec<Api>,
    toasts:   Vec<String>,
    /// The links the plugins opened in the browser.
@@ -253,8 +252,8 @@ impl Recorder {
       self.with(|state| state.host = host);
    }
 
-   pub fn reply(&self, request: Api, status: u16) {
-      self.with(|state| state.replies.push((request, status)));
+   pub fn reply(&self, request: Api, status: u16, body: Option<Vec<u8>>) {
+      self.with(|state| state.replies.push((request, status, body)));
    }
 
    /// The id and label of the row the plugins last added to `menu`.
@@ -454,21 +453,21 @@ impl Platform for Recorder {
       }
 
       let answer = request.answer();
-      let status = self.with(|state| {
-         let status = state
+      let scripted = self.with(|state| {
+         let scripted = state
             .replies
             .iter()
             .rev()
-            .find(|(known, _)| *known == request)
-            .map(|(_, status)| *status);
+            .find(|(known, ..)| *known == request)
+            .map(|(_, status, body)| (*status, body.clone()));
          state.requests.push(request);
-         status
+         scripted
       });
-      let status = status.ok_or(DiscordError::NoSession)?;
+      let (status, body) = scripted.ok_or(DiscordError::NoSession)?;
       Ok(Response {
          status:  i32::from(status),
          headers: Vec::new(),
-         body:    if status == 200 { answer } else { Vec::new() },
+         body:    body.unwrap_or_else(|| if status == 200 { answer } else { Vec::new() }),
       })
    }
 

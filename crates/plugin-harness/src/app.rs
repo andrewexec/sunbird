@@ -1025,7 +1025,12 @@ impl App {
    /// Answers the plugin's `request` to Discord with `status` from here on.
    /// Without an answer a request fails as it does offline.
    pub fn reply(&self, request: Api, status: u16) {
-      RECORDER.reply(request, status);
+      RECORDER.reply(request, status, None);
+   }
+
+   pub fn answer(&self, request: Api, status: u16, body: &impl Serialize) {
+      let body = serde_json::to_vec(body).expect("the answer is JSON");
+      RECORDER.reply(request, status, Some(body));
    }
 
    /// The row the plugin added to the message menu.
@@ -1095,6 +1100,14 @@ impl App {
             }
          })
          .collect()
+   }
+
+   pub fn pick_menu(&self, target: MenuTarget, child: u32, id: u64) {
+      let (row, _) = RECORDER
+         .action(target)
+         .unwrap_or_else(|| panic!("no {target:?} menu row as {}", self.host));
+      phoenix_runtime::wasm_menu_press(row, Some(child), target, id);
+      self.settle();
    }
 
    /// The button the plugin mounted in `slot`.
