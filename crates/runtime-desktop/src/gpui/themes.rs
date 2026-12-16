@@ -797,6 +797,7 @@ pub(super) fn render_tab(b: &Builder, root: RawDiv) -> RawDiv {
          "Themes",
          cards,
          "Import a .theme.css file or link, or put one in the themes folder.",
+         None,
       ),
    )
 }

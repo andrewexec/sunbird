@@ -61,6 +61,7 @@ pub mod markup;
 pub mod native;
 pub mod permissions;
 mod platform;
+pub mod plugin_list;
 mod plugin_platform;
 mod plugin_registry;
 pub mod presence;
@@ -524,6 +525,17 @@ fn after_js_hooks(
          discord::RequestAction::Replace(body) => {
             match wasm::imports::intercept_request(wasm, method, path, &body) {
                discord::RequestAction::Pass => discord::RequestAction::Replace(body),
+               other => other,
+            }
+         },
+         // The wasm hooks matched the path Phoenix asked for, and see the one
+         // the request now goes to.
+         discord::RequestAction::Rewrite { path, body } => {
+            match wasm::imports::intercept_request(wasm, method, &path, &body) {
+               discord::RequestAction::Pass => discord::RequestAction::Rewrite { path, body },
+               discord::RequestAction::Replace(body) => {
+                  discord::RequestAction::Rewrite { path, body }
+               },
                other => other,
             }
          },

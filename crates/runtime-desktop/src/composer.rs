@@ -794,7 +794,8 @@ pub mod buttons {
    fn push_cell(mut row: RawDiv, cell: RawDiv, button: &Button, prefix: &str) -> RawDiv {
       match CLICKABLE.get() {
          Some(found) => {
-            push_any(&mut row, &mut tooltipped(cell, button, found, prefix));
+            let id = format!("{prefix}-{}", button.id);
+            push_any(&mut row, &mut tooltipped(cell, &id, &button.label, found));
             row
          },
          None => push_div(row, cell),
@@ -861,13 +862,13 @@ pub mod buttons {
       })
    }
 
-   /// `cell` inside a Mana `Clickable` labeled `button.label`, which shows the
-   /// label as its tooltip above the button.
+   /// `cell` inside a Mana `Clickable` with element id `id`, which shows
+   /// `label` as its tooltip above it.
    fn tooltipped(
       cell: RawDiv,
-      button: &Button,
+      id: &str,
+      label: &str,
       found: &clickable::Clickable,
-      prefix: &str,
    ) -> RawAnyElement {
       type NewFn =
          unsafe extern "C" fn(*mut u8, *const u8, usize, *mut gpui::SharedString) -> *mut u8;
@@ -876,8 +877,8 @@ pub mod buttons {
       type IntoAnyFn = unsafe extern "C" fn(*mut RawAnyElement, *mut u8) -> *mut RawAnyElement;
       let mut inner = std::mem::MaybeUninit::<RawAnyElement>::uninit();
       write_any(cell, inner.as_mut_ptr());
-      let id = gpui::intern_str(&format!("{prefix}-{}", button.id));
-      let mut label = gpui::SharedString::from_str(&button.label);
+      let id = gpui::intern_str(id);
+      let mut label = gpui::SharedString::from_str(label);
       let mut built = gpui::Scratch::<CLICKABLE_CAP>::zeroed();
       let mut out = std::mem::MaybeUninit::<RawAnyElement>::uninit();
       // SAFETY: `found` was located and checked at install: `new` builds a
@@ -918,7 +919,19 @@ pub mod buttons {
    pub fn element(button: &Button) -> Option<RawAnyElement> {
       let cell = icon_button(button, 0.0)?;
       match CLICKABLE.get() {
-         Some(found) => Some(tooltipped(cell, button, found, "sunbird-gif")),
+         Some(found) => {
+            let id = format!("sunbird-gif-{}", button.id);
+            Some(tooltipped(cell, &id, &button.label, found))
+         },
+         None => gpui::div_any(cell),
+      }
+   }
+
+   /// `cell` with `label` as its tooltip above it where Mana's `Clickable`
+   /// was found, `id` naming the tooltip's element.
+   pub fn with_tooltip(cell: RawDiv, id: &str, label: &str) -> Option<RawAnyElement> {
+      match CLICKABLE.get() {
+         Some(found) => Some(tooltipped(cell, id, label, found)),
          None => gpui::div_any(cell),
       }
    }

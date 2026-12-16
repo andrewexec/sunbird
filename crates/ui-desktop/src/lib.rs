@@ -389,6 +389,11 @@ impl Pick {
       label:      "Themes",
       extensions: &["css", "json"],
    };
+   pub const PLUGIN_LIST: Self = Self {
+      title:      "Import Sunbird Plugin List (.json)",
+      label:      "Plugin Lists",
+      extensions: &["json"],
+   };
    /// Any file, for a plugin command that takes one.
    pub const ANY: Self = Self {
       title:      "Choose a File for the Command",

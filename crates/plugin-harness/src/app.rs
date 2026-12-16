@@ -1206,7 +1206,7 @@ impl App {
       self.session.wait().expect("the plugin settles");
       match action {
          RequestAction::Pass => Some(body),
-         RequestAction::Replace(body) => Some(body),
+         RequestAction::Replace(body) | RequestAction::Rewrite { body, .. } => Some(body),
          RequestAction::Drop | RequestAction::Respond { .. } => None,
       }
    }
@@ -1706,6 +1706,22 @@ impl Channel {
    #[must_use]
    pub fn muted(self) -> Self {
       RECORDER.discord(|discord| discord.mute_channel(self.0));
+      self
+   }
+
+   /// Never opened, so the cache keeps no read state for it until it is
+   /// read.
+   #[must_use]
+   pub fn unopened(self) -> Self {
+      RECORDER.discord(|discord| discord.unopen_channel(self.0));
+      self
+   }
+
+   /// Its row in `channels` lags its read state, naming the message before
+   /// the newest.
+   #[must_use]
+   pub fn stale(self) -> Self {
+      RECORDER.discord(|discord| discord.stale_channel(self.0));
       self
    }
 

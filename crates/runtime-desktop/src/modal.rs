@@ -4649,7 +4649,7 @@ fn icon_button(
       );
       if filled {
          s.solid_background(color(pal.accent));
-      } else if !matches!(style, ButtonStyle::Ghost) {
+      } else if !matches!(style, ButtonStyle::Ghost | ButtonStyle::Icon) {
          // Not `bg_code`: a panel's card is already that, and a button
          // the same colour as what it sits on reads as no button at all.
          s.solid_background(crate::mana_theme::color_to_hsla(pal.border, Some(0.45)));
@@ -4756,6 +4756,9 @@ impl Tree<'_> {
             active,
             disabled,
          } => {
+            if *style == ButtonStyle::Ghost && icon.is_none() && !self.compact {
+               return self.list_row(node, label, *active, *disabled);
+            }
             let drawn = (self.compact || icon.is_some())
                .then(|| {
                   let on_event = Arc::clone(self.on_event);
@@ -4795,8 +4798,13 @@ impl Tree<'_> {
             )
          },
          PageKind::Icon(icon @ (IconSpec::Svg(_) | IconSpec::Mana(_))) => {
+            let color = match icon {
+               IconSpec::Svg(svg) => crate::icons::fill(svg),
+               _ => None,
+            };
             let path = crate::icons::path(icon)?;
-            let mut icon = gpui::svg_any(path, gpui_px(20.0), argb_to_hsla(col_muted()))?;
+            let tint = argb_to_hsla(color.unwrap_or_else(col_muted));
+            let mut icon = gpui::svg_any(path, gpui_px(20.0), tint)?;
             let mut wrap = gpui::raw_div()?;
             gpui::push_any(&mut wrap, &mut icon).then_some(wrap)
          },
@@ -5101,6 +5109,46 @@ impl Tree<'_> {
          options: &options,
       };
       Some(select.push(block))
+   }
+
+   /// A ghost button as a row of a list like Discord's settings sidebar:
+   /// full width, flat, and filled while `active`.
+   fn list_row(&self, node: &PageNode, label: &str, active: bool, disabled: bool) -> Option<RawDiv> {
+      let pal = crate::mana_theme::sunbird_palette();
+      let color = |color, alpha| crate::mana_theme::color_to_hsla(color, alpha);
+      let text = if active { color(pal.text, None) } else { color(pal.text_muted, None) };
+      let mut row = gpui::h_row(8.0, false)?;
+      gpui::style_div(&mut row, |s| {
+         s.length(s.at.size[0], W_FULL);
+         s.pad_xy(10.0, 6.0);
+         s.lengths(&s.at.corner_radii, gpui_px(4.0));
+         if active {
+            s.solid_background(color(pal.border, Some(0.6)));
+         }
+         if disabled {
+            s.float(s.at.opacity, 0.5);
+         }
+      });
+      #[cfg(x86_desktop)]
+      if !active && gpui::supports_hover_style() {
+         gpui::hover_style(&mut row, &self.id(node), |s| {
+            s.solid_background(color(pal.border, Some(0.3)));
+         });
+      }
+      if let Some(line) = gpui::text_line(label, text, 14.0, Some(500.0)) {
+         row = gpui::push_div(row, line);
+      }
+      crate::floating_panels::leave_press_to_control(&mut row);
+      if disabled {
+         return Some(row);
+      }
+      let on_event = Arc::clone(self.on_event);
+      let key = node.key;
+      let action = register_modal_action(ModalAction::PageButton(Arc::new(move || {
+         on_event(PageEvent::Pressed(key));
+      })));
+      gpui::pointing(&mut row);
+      listen_mouse_down(&mut row, (action + 1) as *mut u8, &MODAL_PRESS_VTBL).then_some(row)
    }
 
    fn button(

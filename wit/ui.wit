@@ -62,6 +62,7 @@ interface ui {
       input(input),
       scroll(scroll),
       image(image),
+      /// Drawn in the theme's muted color, or an `svg`'s first `fill="#rrggbb"` when it has one.
       icon(icon),
       toggle(toggle),
       divider,

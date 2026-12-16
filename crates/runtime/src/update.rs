@@ -633,31 +633,42 @@ pub fn fetch_catalog() {
       }
       *catalog = Catalog::Loading;
    }
-   thread::spawn(|| {
-      let fetched = crate::fetch::get(&format!("{}plugins/index.json", assets()))
-         .map_err(|err| err.to_string())
-         .and_then(|body| {
-            serde_json::from_slice::<Vec<Listed>>(&body).map_err(|err| err.to_string())
-         });
-      let releases = crate::plugin_registry::fetch();
-      let fetched = if releases.names.is_empty() {
-         fetched
-      } else {
-         let mut listed = fetched.unwrap_or_default();
-         listed.retain(|item| !releases.names.contains(&item.name));
-         listed.extend(releases.available.into_values().map(|release| release.item));
-         listed.sort_by(|a, b| a.name.cmp(&b.name));
-         Ok(listed)
-      };
-      *CATALOG.lock().unwrap_or_else(PoisonError::into_inner) = match fetched {
-         Ok(listed) => Catalog::Loaded(listed),
-         Err(err) => {
-            log::info!("plugin list: {err}");
-            Catalog::Failed(err)
-         },
-      };
-      crate::refresh_settings();
-   });
+   thread::spawn(load_catalog);
+}
+
+/// The site's plugin list, fetched now unless it is loaded already.
+#[must_use]
+pub fn catalog_now() -> Catalog {
+   match catalog() {
+      Catalog::Loaded(listed) => Catalog::Loaded(listed),
+      _ => load_catalog(),
+   }
+}
+
+fn load_catalog() -> Catalog {
+   let fetched = crate::fetch::get(&format!("{}plugins/index.json", assets()))
+      .map_err(|err| err.to_string())
+      .and_then(|body| serde_json::from_slice::<Vec<Listed>>(&body).map_err(|err| err.to_string()));
+   let releases = crate::plugin_registry::fetch();
+   let fetched = if releases.names.is_empty() {
+      fetched
+   } else {
+      let mut listed = fetched.unwrap_or_default();
+      listed.retain(|item| !releases.names.contains(&item.name));
+      listed.extend(releases.available.into_values().map(|release| release.item));
+      listed.sort_by(|a, b| a.name.cmp(&b.name));
+      Ok(listed)
+   };
+   let catalog = match fetched {
+      Ok(listed) => Catalog::Loaded(listed),
+      Err(err) => {
+         log::info!("plugin list: {err}");
+         Catalog::Failed(err)
+      },
+   };
+   *CATALOG.lock().unwrap_or_else(PoisonError::into_inner) = catalog.clone();
+   crate::refresh_settings();
+   catalog
 }
 
 /// Installs a plugin the site lists. Site plugins can call API an older loader

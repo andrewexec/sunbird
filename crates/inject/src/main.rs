@@ -211,15 +211,26 @@ mod windows {
             })
    }
 
-   /// Shows `text` in a message box, since the launcher has no console.
+   /// Shows `text` in a message box with the error icon, since the launcher
+   /// has no console.
    pub fn alert(text: &str) {
+      message(text, 0x10);
+   }
+
+   /// Shows `text` in a message box with the information icon, for news that
+   /// is not a failure.
+   fn inform(text: &str) {
+      message(text, 0x40);
+   }
+
+   fn message(text: &str, icon: u32) {
       // SAFETY: both strings are NUL-terminated and outlive the call.
       unsafe {
          MessageBoxW(
             ptr::null_mut(),
             wide(text).as_ptr(),
             wide("Sunbird").as_ptr(),
-            0x10,
+            icon,
          )
       };
    }
@@ -722,7 +733,7 @@ mod windows {
          Choice::Declined => None,
          Choice::NoDialog => {
             let index = apps.iter().position(|app| app == default).unwrap_or(0);
-            alert(&format!(
+            inform(&format!(
                "Sunbird found {} Discord Phoenix installs and starts the one in {}.\n\nRun the \
                 Sunbird installer with --discord <folder> to start another.",
                apps.len(),
@@ -787,11 +798,16 @@ mod windows {
       closed:   AtomicBool,
    }
 
+   /// Set once the user cancels a progress dialog, so nothing downloads again
+   /// from another source after it.
+   static CANCELED: AtomicBool = AtomicBool::new(false);
+
    /// Runs `work` on another thread under a task dialog with a progress bar
    /// and Cancel. `None` when the user canceled, which `work` sees in its
    /// `Progress`. Without the task dialog it waits for `work` unseen.
    fn progress<T: Send>(
       instruction: &str,
+      opening: &str,
       work: impl FnOnce(&crate::install::Progress) -> misstep::Result<T> + Send,
    ) -> Option<misstep::Result<T>> {
       let state = crate::install::Progress::default();
@@ -807,9 +823,11 @@ mod windows {
             finished: &finished,
             closed:   AtomicBool::new(false),
          };
-         let canceled = show_progress(instruction, &watch) && !watch.closed.load(Ordering::Acquire);
+         let canceled =
+            show_progress(instruction, opening, &watch) && !watch.closed.load(Ordering::Acquire);
          if canceled {
             state.cancel.store(true, Ordering::Relaxed);
+            CANCELED.store(true, Ordering::Relaxed);
          }
          let result = worker
             .join()
@@ -820,13 +838,13 @@ mod windows {
 
    /// Shows the progress dialog until the user cancels or `watch` finishes,
    /// false without the task dialog.
-   fn show_progress(instruction: &str, watch: &Watch<'_>) -> bool {
+   fn show_progress(instruction: &str, opening: &str, watch: &Watch<'_>) -> bool {
       let Some(show) = task_dialog() else {
          return false;
       };
       let (title, instruction) = (wide("Sunbird"), wide(instruction));
       // As wide as the lines that replace it, which keep its size.
-      let content = wide("Asking Discord's servers for the package...");
+      let content = wide(opening);
       let config = TaskConfig {
          // `TDF_ALLOW_DIALOG_CANCELLATION | TDF_SHOW_PROGRESS_BAR |
          // TDF_CALLBACK_TIMER`.
@@ -1113,7 +1131,7 @@ mod windows {
    fn reinstall_discord(local: &Path, home: &Path, asked: Option<Channel>) -> misstep::Result<()> {
       let app = default_app(local);
       if let Some(version) = install_discord(local, home, channel(local, &app, asked)?)? {
-         alert(&format!(
+         inform(&format!(
             "Discord {version} is installed in {}.",
             app.display()
          ));
@@ -1178,9 +1196,11 @@ mod windows {
       let package = &builds[picked].package;
       let version = &package.version;
       let work = app.with_file_name("app.sunbird-install");
-      let staged = progress(&format!("Installing Discord {version}"), |progress| {
-         crate::install::stage(package, &work, progress)
-      });
+      let staged = progress(
+         &format!("Installing Discord {version}"),
+         "Asking Discord's servers for the package...",
+         |progress| crate::install::stage(package, &work, progress),
+      );
       let placed = match staged {
          None => Ok(false),
          Some(Err(err)) => {
@@ -1475,7 +1495,7 @@ mod windows {
          refresh(&Origin::site(&root, channel)).or_else(|err| {
             // A filter that answers for the site usually lets GitHub through.
             // The site's own error is the one worth showing.
-            if root == SITE && channel == Channel::Stable {
+            if root == SITE && channel == Channel::Stable && !CANCELED.load(Ordering::Relaxed) {
                refresh(&Origin::releases()).map_err(|_| err)
             } else {
                Err(err)
@@ -1517,6 +1537,39 @@ mod windows {
       fs::read(dll).is_ok_and(|bytes| bytes.windows(MARK.len()).any(|window| window == MARK))
    }
 
+   /// Writes `url` to `dest` under a progress dialog headed `label`, trying
+   /// up to `attempts` times with a growing pause between them.
+   fn download(url: &str, dest: &Path, label: &str, attempts: u64) -> misstep::Result<()> {
+      progress(label, "Connecting to the download server...", |state| {
+         let once = || {
+            crate::http::download(
+               url,
+               dest,
+               Duration::from_secs(60),
+               &state.cancel,
+               |received, total| {
+                  state.downloading("", received, total);
+                  Ok(())
+               },
+            )
+         };
+         let mut downloaded = once();
+         for attempt in 1..attempts {
+            if downloaded.is_ok() || state.canceled() {
+               break;
+            }
+            state.show(
+               format!("Trying again ({} of {attempts})...", attempt + 1),
+               0,
+            );
+            thread::sleep(Duration::from_secs(attempt * 2));
+            downloaded = once();
+         }
+         downloaded
+      })
+      .unwrap_or_else(|| misstep::bail!("canceled"))
+   }
+
    /// Replaces `launcher` with the one at `url` when its CRC-32 is not
    /// `expected`, and starts the new one with this one's arguments. True once
    /// it runs.
@@ -1525,7 +1578,7 @@ mod windows {
          return Ok(false);
       }
       let fresh = launcher.with_file_name(format!("sunbird.exe.{}.new", std::process::id()));
-      let installed = crate::http::download(url, &fresh, Duration::from_secs(60)).and_then(|()| {
+      let installed = download(url, &fresh, "Downloading the Sunbird update", 1).and_then(|()| {
          if !is_launcher(&fs::read(&fresh)?, expected) {
             misstep::bail!("the downloaded sunbird.exe is not the one version.json lists");
          }
@@ -1674,16 +1727,7 @@ mod windows {
       // Discord waits on this download. With a DLL to fall back on, a slow one
       // gives up sooner; a first install has nothing else, so it keeps trying.
       let attempts = if dll.is_file() { 1 } else { 3 };
-      let url = &source.url;
-      let mut downloaded = crate::http::download(url, &fresh, Duration::from_secs(60));
-      for _ in 1..attempts {
-         if downloaded.is_ok() {
-            break;
-         }
-         thread::sleep(Duration::from_secs(2));
-         downloaded = crate::http::download(url, &fresh, Duration::from_secs(60));
-      }
-      if let Err(err) = downloaded {
+      if let Err(err) = download(&source.url, &fresh, "Downloading phoenix.dll", attempts) {
          let _ = fs::remove_file(&fresh);
          return Err(err);
       }
@@ -1766,7 +1810,7 @@ mod windows {
                home.display()
             ));
          },
-         _ => alert("Sunbird is uninstalled. Discord itself was not changed."),
+         _ => inform("Sunbird is uninstalled. Discord itself was not changed."),
       }
    }
 

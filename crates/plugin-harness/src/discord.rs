@@ -36,6 +36,19 @@ struct Channel {
    mentions: u32,
    /// The newest message's id.
    last:     Option<u64>,
+   cached:   Cached,
+}
+
+/// How the cache keeps a channel next to what Discord knows of it.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Cached {
+   #[default]
+   Current,
+   /// Never opened, so the cache keeps no read state for it.
+   Unopened,
+   /// Its row in `channels` names the message before the newest, which only
+   /// its read state has.
+   Stale,
 }
 
 struct Server {
@@ -470,6 +483,11 @@ impl Discord {
             .map(|(server, _)| *server);
          // A DM's key was not read off a real cache: server 0 is a guess.
          let key = cache::key_in(server.unwrap_or(0), *id);
+         let listed = if channel.cached == Cached::Stale {
+            channel.last.map(|last| last - 1)
+         } else {
+            channel.last
+         };
          rows.push(Row::new(Table::Channels, key, &cache::Channel {
             id:              id.to_string(),
             guild_id:        server.map(|server| server.to_string()),
@@ -477,18 +495,19 @@ impl Discord {
             kind:            u8::from(server.is_none()),
             flags:           0,
             position:        0,
-            last_message_id: channel.last.map(|last| last.to_string()),
+            last_message_id: listed.map(|last| last.to_string()),
          })?);
-         if let Some(last) = channel.last {
+         if let Some(last) = channel.last.filter(|_| channel.cached != Cached::Unopened) {
             let acked = if channel.unread { last - 1 } else { last };
             rows.push(Row::new(
                Table::ReadStates,
                cache::key(*id),
                &cache::ReadState {
-                  ack_message_id: Some(acked.to_string()),
-                  mention_count:  channel.mentions,
-                  badge_count:    0,
-                  flags:          0,
+                  ack_message_id:  Some(acked.to_string()),
+                  last_message_id: Some(last.to_string()),
+                  mention_count:   channel.mentions,
+                  badge_count:     0,
+                  flags:           0,
                },
             )?);
          }
@@ -615,6 +634,18 @@ impl Discord {
       }
    }
 
+   pub fn unopen_channel(&mut self, id: u64) {
+      if let Some(channel) = self.channel_mut(id) {
+         channel.cached = Cached::Unopened;
+      }
+   }
+
+   pub fn stale_channel(&mut self, id: u64) {
+      if let Some(channel) = self.channel_mut(id) {
+         channel.cached = Cached::Stale;
+      }
+   }
+
    /// A new message in channel `id` that mentions the account `mentions`
    /// times.
    pub fn post(&mut self, id: u64, mentions: u32) {
@@ -672,6 +703,10 @@ impl Discord {
          if let Some(channel) = self.channel_mut(id) {
             channel.unread = false;
             channel.mentions = 0;
+            // Acking a channel gives it a read state.
+            if channel.cached == Cached::Unopened {
+               channel.cached = Cached::Current;
+            }
          }
       }
    }
