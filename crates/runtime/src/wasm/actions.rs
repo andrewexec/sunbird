@@ -199,6 +199,31 @@ impl Guest {
 }
 
 impl<T: Send> ui::HostWithStore<T> for HasSelf<Guest> {
+   async fn pick_file(accessor: &Accessor<T, Self>) -> Option<ui::PickedFile> {
+      if accessor.with(|mut access| access.get().blocking) {
+         return None;
+      }
+      let platform = crate::platform()?;
+      let (tx, rx) = oneshot::channel();
+      std::thread::Builder::new()
+         .name("sunbird-wasm-pick".to_owned())
+         .spawn(move || {
+            let picked = platform
+               .pick_file()
+               .inspect_err(|refused| log::warn!("pick-file: {:?}", refusal(*refused)))
+               .ok()
+               .flatten();
+            let _ = tx.send(picked);
+         })
+         .ok()?;
+      let file = rx.await.ok().flatten()?;
+      Some(ui::PickedFile {
+         filename:     file.filename,
+         content_type: file.content_type,
+         bytes:        file.bytes,
+      })
+   }
+
    async fn choose(
       accessor: &Accessor<T, Self>,
       title: Option<String>,

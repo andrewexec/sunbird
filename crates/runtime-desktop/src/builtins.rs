@@ -1832,7 +1832,7 @@ fn attach(name: &str, files: &[Parameter], mut arguments: Vec<Argument>) -> Opti
    Some(arguments)
 }
 
-fn read_file(path: &std::path::Path) -> Result<Attachment, String> {
+pub(crate) fn read_file(path: &std::path::Path) -> Result<Attachment, String> {
    let filename = path
       .file_name()
       .map_or_else(String::new, |name| name.to_string_lossy().into_owned());

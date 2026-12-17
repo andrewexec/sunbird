@@ -1153,6 +1153,10 @@ pub trait Platform: Sync {
       Err(UiRefusal::NotOnThisPlatform)
    }
 
+   fn pick_file(&self) -> Result<Option<crate::arguments::Attachment>, UiRefusal> {
+      Err(UiRefusal::NotOnThisPlatform)
+   }
+
    fn open_url(&self, _url: &str) -> Result<(), UiRefusal> {
       Err(UiRefusal::NotOnThisPlatform)
    }

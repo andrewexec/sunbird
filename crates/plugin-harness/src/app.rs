@@ -1402,6 +1402,14 @@ impl App {
       RECORDER.pick(option);
    }
 
+   pub fn choose_file(&self, filename: &str, bytes: &[u8]) {
+      RECORDER.choose_file(phoenix_runtime::arguments::Attachment {
+         filename:     filename.to_owned(),
+         content_type: "text/plain".to_owned(),
+         bytes:        bytes.to_vec(),
+      });
+   }
+
    /// The links the plugin opened in the browser.
    #[must_use]
    pub fn opened(&self) -> Vec<String> {

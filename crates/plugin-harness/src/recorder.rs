@@ -23,6 +23,7 @@ use std::{
 
 use phoenix_hook::image::Image;
 use phoenix_runtime::{
+   arguments::Attachment,
    BannerPicture,
    ButtonSpec,
    ChoiceSpec,
@@ -117,6 +118,7 @@ struct State {
    page:     Option<(u64, PageSpec)>,
    /// The options the user takes in the pickers still to come.
    picks:    VecDeque<u32>,
+   files:    VecDeque<Attachment>,
    /// Mounted buttons by slot, as last drawn.
    buttons:  Vec<(MountSlot, ButtonSpec, u64)>,
    discord:  Discord,
@@ -241,6 +243,7 @@ impl Recorder {
             panel:    None,
             page:     None,
             picks:    VecDeque::new(),
+            files:    VecDeque::new(),
             buttons:  Vec::new(),
             discord:  Discord::default(),
          }
@@ -347,6 +350,10 @@ impl Recorder {
 
    pub fn pick(&self, option: u32) {
       self.with(|state| state.picks.push_back(option));
+   }
+
+   pub fn choose_file(&self, file: Attachment) {
+      self.with(|state| state.files.push_back(file));
    }
 
    pub fn toasts(&self) -> Vec<String> {
@@ -838,6 +845,11 @@ impl Platform for Recorder {
    ) -> Result<Option<u32>, UiRefusal> {
       record(format!("choose {title:?} {message:?} {options:?}"));
       Ok(self.with(|state| state.picks.pop_front()))
+   }
+
+   fn pick_file(&self) -> Result<Option<Attachment>, UiRefusal> {
+      record("pick_file".to_owned());
+      Ok(self.with(|state| state.files.pop_front()))
    }
 
    fn page_control(&self, control: PageControl) -> Result<(), UiRefusal> {

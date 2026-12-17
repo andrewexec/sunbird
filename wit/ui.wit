@@ -311,6 +311,12 @@ interface ui {
       danger: bool,
    }
 
+   record picked-file {
+      filename: string,
+      content-type: string,
+      bytes: list<u8>,
+   }
+
    /// A row in the message long-press menu, above Delete. The menu closes on press.
    record message-action {
       row: choice,
@@ -456,6 +462,8 @@ interface ui {
    /// with the text and up to three buttons, the first the main one. The index picked, or
    /// `none` when dismissed.
    choose: async func(title: option<string>, message: option<string>, options: list<choice>) -> option<u32>;
+
+   pick-file: async func() -> option<picked-file>;
 
    /// The channel open on screen, which composer and header buttons act on.
    current-place: func() -> place;

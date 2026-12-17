@@ -1813,6 +1813,19 @@ impl Platform for Desktop {
       info
    }
 
+   fn pick_file(&self) -> Result<Option<phoenix_runtime::arguments::Attachment>, UiRefusal> {
+      let pick = phoenix_ui_desktop::Pick {
+         title: "Choose an Attachment",
+         ..phoenix_ui_desktop::Pick::ANY
+      };
+      let Some(path) = phoenix_ui_desktop::pick_path(&pick) else {
+         return Ok(None);
+      };
+      Ok(builtins::read_file(&path)
+         .inspect_err(|why| phoenix_runtime::toast(why))
+         .ok())
+   }
+
    fn choose(
       &self,
       title: Option<&str>,
