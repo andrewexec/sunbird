@@ -113,6 +113,7 @@ use phoenix_sigs::{
       menu::{
          self,
          MarkRead,
+         AttachMenu,
          MessageMenu,
          SubmenuLayout,
          TargetMenus,
@@ -298,6 +299,8 @@ pub static TARGET_MENUS: Locator<TargetMenus> = Locator::new("menu::target_menus
    let item = MESSAGE_CONTEXT_MENU.get(ix)?.layout.size;
    menu::target_menus(ix, item)
 });
+pub static ATTACH_MENU: Locator<AttachMenu> =
+   Locator::new("menu::attach_menu", |ix| menu::attach_menu(ix));
 pub static DM_ROW: Locator<DmRow> = Locator::new("rows::dm_row", |ix| rows::dm_row(ix));
 #[cfg(target_os = "linux")]
 pub static PRIMARY_DISPLAY: Locator<locate::LinuxPrimaryDisplay> =
@@ -474,6 +477,7 @@ pub fn prefetch(ix: &LazyIndex<'_>) {
       &LINUX_EVENT_LOOP,
       &MESSAGE_CONTEXT_MENU,
       &TARGET_MENUS,
+      &ATTACH_MENU,
       &DM_ROW,
       &MODAL,
       #[cfg(target_os = "linux")]

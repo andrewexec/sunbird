@@ -443,6 +443,7 @@ const fn from_wit(target: ui::MenuTarget) -> MenuTarget {
       ui::MenuTarget::User => MenuTarget::User,
       ui::MenuTarget::Channel => MenuTarget::Channel,
       ui::MenuTarget::Guild => MenuTarget::Guild,
+      ui::MenuTarget::Attach => MenuTarget::Attach,
    }
 }
 
@@ -452,6 +453,7 @@ const fn to_wit(target: MenuTarget) -> Option<ui::MenuTarget> {
       MenuTarget::User => Some(ui::MenuTarget::User),
       MenuTarget::Channel => Some(ui::MenuTarget::Channel),
       MenuTarget::Guild => Some(ui::MenuTarget::Guild),
+      MenuTarget::Attach => Some(ui::MenuTarget::Attach),
       MenuTarget::Message => None,
    }
 }

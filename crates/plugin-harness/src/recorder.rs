@@ -112,6 +112,7 @@ struct State {
    hidden:   Vec<(u64, String)>,
    /// What sites other than Discord answer, by the start of the URL.
    web:      Vec<(String, u16, Vec<u8>)>,
+   recorded: usize,
    /// The panel drawn above the account's own, when one is.
    panel:    Option<PanelSpec>,
    /// The page the plugins last opened, as last drawn.
@@ -240,6 +241,7 @@ impl Recorder {
             tweaks:   Vec::new(),
             hidden:   Vec::new(),
             web:      Vec::new(),
+            recorded: 0,
             panel:    None,
             page:     None,
             picks:    VecDeque::new(),
@@ -358,6 +360,10 @@ impl Recorder {
 
    pub fn toasts(&self) -> Vec<String> {
       self.with(|state| state.toasts.clone())
+   }
+
+   pub fn recordings(&self) -> usize {
+      self.with(|state| state.recorded)
    }
 
    fn keep(&self, what: String) {
@@ -850,6 +856,12 @@ impl Platform for Recorder {
    fn pick_file(&self) -> Result<Option<Attachment>, UiRefusal> {
       record("pick_file".to_owned());
       Ok(self.with(|state| state.files.pop_front()))
+   }
+
+   fn start_voice_record(&self) -> Result<(), UiRefusal> {
+      self.asked("start_voice_record".to_owned(), Host::desktop_ui)?;
+      self.with(|state| state.recorded += 1);
+      Ok(())
    }
 
    fn page_control(&self, control: PageControl) -> Result<(), UiRefusal> {

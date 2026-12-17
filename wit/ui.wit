@@ -338,6 +338,7 @@ interface ui {
       channel,
       /// A server in the server list.
       guild,
+      attach,
    }
 
    /// A row in the context menu on something that is not a message, under Discord's own rows.
@@ -467,6 +468,7 @@ interface ui {
 
    /// The channel open on screen, which composer and header buttons act on.
    current-place: func() -> place;
+   start-voice-record: func() -> result<_, ui-error>;
    /// Types `text` at the cursor in the open channel's message box on Desktop, and after its text
    /// on phones.
    insert-composer: func(text: string) -> result<_, ui-error>;

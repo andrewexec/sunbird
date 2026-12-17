@@ -2974,6 +2974,13 @@ impl ui::Host for Guest {
       place_here()
    }
 
+   fn start_voice_record(&mut self) -> Result<(), ui::UiError> {
+      crate::platform()
+         .ok_or(ui::UiError::NotOnThisPlatform)?
+         .start_voice_record()
+         .map_err(refusal)
+   }
+
    fn insert_composer(&mut self, text: String) -> Result<(), ui::UiError> {
       crate::platform()
          .ok_or(ui::UiError::NotOnThisPlatform)?

@@ -1591,10 +1591,19 @@ impl App {
       RECORDER.requests()
    }
 
+   #[must_use]
+   pub fn trace(&self) -> Vec<String> {
+      self.session.trace()
+   }
+
    /// The toasts the plugin showed, in order.
    #[must_use]
    pub fn toasts(&self) -> Vec<String> {
       RECORDER.toasts()
+   }
+
+   pub fn recordings(&self) -> usize {
+      RECORDER.recordings()
    }
 }
 

@@ -176,12 +176,16 @@ static TARGET_ROWS_SLOT: [OnceLock<usize>; 3] =
 static TARGET_ID_ARG: [OnceLock<usize>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
 /// The item type each rows step walks, when it isn't the message menu's.
 static ROWS_ITEMS: [OnceLock<ItemMenu>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+type AttachRowsFn = unsafe extern "C" fn(items: *mut RawMenuVec) -> *mut c_void;
+static ATTACH_ORIG: OnceLock<BuildTargetFn> = OnceLock::new();
+static ATTACH_ROWS_ORIG: OnceLock<AttachRowsFn> = OnceLock::new();
 static SELECT_ORIG: OnceLock<(ItemSelectFn, u64)> = OnceLock::new();
 /// The id prefix of the rows [`append_item_rows`] adds, short enough that
 /// `smol_str` keeps the whole id inline.
 const ITEM_ID: &str = "sb-";
 
 thread_local! {
+   static ATTACHING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
    /// `(rows_slot, target)` of the menu currently being built. Only the
    /// matching rows step consumes it so another menu's step cannot steal it.
    static BUILDING: std::cell::Cell<Option<(usize, Target)>> = const { std::cell::Cell::new(None) };
@@ -194,6 +198,7 @@ pub fn supports(target: MenuTarget) -> bool {
       MenuTarget::User => TARGET_ORIG[0].get().is_some(),
       MenuTarget::Channel => TARGET_ORIG[1].get().is_some(),
       MenuTarget::Guild => TARGET_ORIG[2].get().is_some(),
+      MenuTarget::Attach => ATTACH_ORIG.get().is_some(),
    }
 }
 
@@ -209,6 +214,7 @@ pub enum Target {
    User(u64),
    Channel(u64),
    Guild(u64),
+   Attach,
 }
 
 impl Target {
@@ -218,18 +224,20 @@ impl Target {
          Self::User(_) => MenuTarget::User,
          Self::Channel(_) => MenuTarget::Channel,
          Self::Guild(_) => MenuTarget::Guild,
+         Self::Attach => MenuTarget::Attach,
       }
    }
 
    const fn id(self) -> u64 {
       match self {
          Self::Message { id, .. } | Self::User(id) | Self::Channel(id) | Self::Guild(id) => id,
+         Self::Attach => 0,
       }
    }
 }
 
 /// One slot per [`MenuTarget`].
-const KINDS: usize = 4;
+const KINDS: usize = 5;
 
 const fn slot(kind: MenuTarget) -> usize {
    match kind {
@@ -237,6 +245,7 @@ const fn slot(kind: MenuTarget) -> usize {
       MenuTarget::User => 1,
       MenuTarget::Channel => 2,
       MenuTarget::Guild => 3,
+      MenuTarget::Attach => 4,
    }
 }
 
@@ -268,6 +277,7 @@ pub enum Owner {
 }
 
 static ACTIVE_COUNT: [AtomicUsize; KINDS] = [
+   AtomicUsize::new(0),
    AtomicUsize::new(0),
    AtomicUsize::new(0),
    AtomicUsize::new(0),
@@ -491,7 +501,7 @@ fn ensure_worker() -> &'static mpsc::Sender<PendingClick> {
                });
                let message = match click.target {
                   Target::Message { id, channel } => Some((id, channel)),
-                  Target::User(_) | Target::Channel(_) | Target::Guild(_) => None,
+                  Target::User(_) | Target::Channel(_) | Target::Guild(_) | Target::Attach => None,
                };
                match (owner, message) {
                   (Some(Owner::Wasm { action, child }), Some((id, channel))) => {
@@ -739,6 +749,72 @@ pub fn install(image: &Image<'static>, ix: &crate::located::LazyIndex<'_>) {
       menu.layout,
    );
    install_target_menus(image, ix);
+   install_attach_menu(image, ix);
+}
+
+fn install_attach_menu(image: &Image<'static>, ix: &crate::located::LazyIndex<'_>) {
+   let menu = match crate::located::ATTACH_MENU.get(ix) {
+      Ok(menu) => menu,
+      Err(err) => {
+         log::warn!("desktop context menu: {err}, no rows on the attach menu");
+         return;
+      },
+   };
+   let Some(rows) = (unsafe {
+      crate::hook::<AttachRowsFn>(
+         image,
+         menu.rows,
+         attach_rows_detour as *const () as usize,
+         "desktop context menu: attach rows hook failed",
+      )
+   }) else {
+      return;
+   };
+   let _ = ATTACH_ROWS_ORIG.set(rows);
+   if let Some(build) = unsafe {
+      crate::hook::<BuildTargetFn>(
+         image,
+         menu.build,
+         attach_detour as *const () as usize,
+         "desktop context menu: attach menu hook failed",
+      )
+   } {
+      let _ = ATTACH_ORIG.set(build);
+   }
+}
+
+unsafe extern "C" fn attach_detour(
+   sret: *mut c_void,
+   a1: u64,
+   a2: usize,
+   a3: usize,
+   s0: u64,
+   s1: u64,
+   s2: u64,
+   s3: u64,
+) -> *mut c_void {
+   let Some(&build) = ATTACH_ORIG.get() else {
+      return sret;
+   };
+   let held = ATTACHING.replace(active(MenuTarget::Attach) > 0);
+   let out = unsafe { build(sret, a1, a2, a3, s0, s1, s2, s3) };
+   ATTACHING.set(held);
+   out
+}
+
+unsafe extern "C" fn attach_rows_detour(items: *mut RawMenuVec) -> *mut c_void {
+   let Some(&rows) = ATTACH_ROWS_ORIG.get() else {
+      return std::ptr::null_mut();
+   };
+   if !items.is_null()
+      && ATTACHING.replace(false)
+      && let Some(menu) = MENU_SYMS.get()
+   {
+      let _ = std::panic::catch_unwind(|| {
+         append_plugin_actions(menu, items, Target::Attach);
+      });
+   }
+   unsafe { rows(items) }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -960,7 +1036,6 @@ unsafe extern "C" fn target_detour<const KIND: usize>(
       _ => Target::Guild(id),
    };
    let held = BUILDING.replace((active(target.kind()) > 0).then_some((rows_slot, target)));
-   // SAFETY: forwards all arguments verbatim to the original builder.
    let out = unsafe { build(sret, a1, a2, a3, s0, s1, s2, s3) };
    BUILDING.set(held);
    out

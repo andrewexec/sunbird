@@ -1134,6 +1134,58 @@ fn builder_through_helpers(ix: &Index<'_>, loaders: &[Vec<usize>]) -> Vec<usize>
    candidates
 }
 
+#[cfg(desktop_locators)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct AttachMenu {
+   pub build: usize,
+   pub rows:  usize,
+}
+
+#[cfg(desktop_locators)]
+pub fn attach_menu(ix: &Index<'_>) -> Found<AttachMenu> {
+   if !matches!(ix.isa, crate::index::Isa::X86_64 { .. }) {
+      return Err("the attach menu is only located on x86-64".to_owned());
+   }
+   let build = builder_of(ix, "attach", &[
+      b"Upload a File",
+      b"Create Poll",
+      b"Record Voice Message",
+   ])?;
+   crate::locate::hookable(ix, build)?;
+   let vec = ix.isa.arg(0).ok_or("ISA has no first argument register")?;
+   let mut calls = ix.func(build)?.calls();
+   calls.sort_unstable();
+   calls.dedup();
+   let shares = calls
+      .into_iter()
+      .filter(|&callee| {
+         crate::locate::hookable(ix, callee).is_ok()
+            && ix.func(callee).is_ok_and(|func| {
+               let head = func.head(MENU_HEAD);
+               func.calls().len() == 1
+                  && head
+                     .iter()
+                     .any(|step| matches!(step.op, Op::Imm { value: 0x28, .. }))
+                  && head.iter().any(|step| {
+                     matches!(
+                        step.op,
+                        Op::Load {
+                           base,
+                           offset: 0x10,
+                           size: 8,
+                           ..
+                        } if base == vec
+                     )
+                  })
+            })
+      })
+      .collect::<Vec<_>>();
+   Ok(AttachMenu {
+      build,
+      rows: only(shares, "the attach menu rows step")?,
+   })
+}
+
 /// Steps looked at before a builder starts on its items.
 #[cfg(desktop_locators)]
 const MENU_HEAD: usize = 64;

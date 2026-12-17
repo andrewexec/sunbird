@@ -1826,6 +1826,18 @@ impl Platform for Desktop {
          .ok())
    }
 
+   fn start_voice_record(&self) -> Result<(), UiRefusal> {
+      #[cfg(any(x86_desktop, target_os = "macos"))]
+      {
+         return gpui_actions::dispatch("nav::RecordVoiceMessage").map_err(|err| match err {
+            DiscordError::NotInBuild { .. } => UiRefusal::NotFoundInThisBuild,
+            _ => UiRefusal::Failed,
+         });
+      }
+      #[cfg(not(any(x86_desktop, target_os = "macos")))]
+      Err(UiRefusal::NotFoundInThisBuild)
+   }
+
    fn choose(
       &self,
       title: Option<&str>,

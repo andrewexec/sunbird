@@ -731,6 +731,7 @@ pub enum MenuTarget {
    Channel,
    /// A server in the server list.
    Guild,
+   Attach,
 }
 
 /// A wasm plugin's row in a context menu.
@@ -1154,6 +1155,10 @@ pub trait Platform: Sync {
    }
 
    fn pick_file(&self) -> Result<Option<crate::arguments::Attachment>, UiRefusal> {
+      Err(UiRefusal::NotOnThisPlatform)
+   }
+
+   fn start_voice_record(&self) -> Result<(), UiRefusal> {
       Err(UiRefusal::NotOnThisPlatform)
    }
 

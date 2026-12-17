@@ -948,6 +948,17 @@ pub const LOCATORS: &[Locator] = &[
          Ok(format!("{menus:x?}"))
       },
    },
+   #[cfg(desktop_locators)]
+   Locator {
+      name:     "attach menu",
+      families: DESKTOP,
+      run:      |ix| {
+         if !matches!(ix.isa, crate::index::Isa::X86_64 { .. }) {
+            return Ok("x86-64 only".to_owned());
+         }
+         menu::attach_menu(ix).map(|found| format!("{found:x?}"))
+      },
+   },
    Locator {
       name:     "menu submenu",
       families: DESKTOP,

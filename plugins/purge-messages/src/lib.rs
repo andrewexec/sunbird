@@ -185,6 +185,7 @@ async fn place(target: MenuTarget, id: u64) -> Option<Scope> {
             .map_err(|why| toast(&format!("Purge: {why}")))
             .ok()
       },
+      MenuTarget::Attach => None,
    }
 }
 
